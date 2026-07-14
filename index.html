@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ajda Pekkan Runner</title>
+    <!-- Tailwind CSS (Arayüz için) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js (3D Oyun Motoru için) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden; 
+            background-color: #1a1a1a;
+            font-family: 'Montserrat', sans-serif;
+            touch-action: none; 
+        }
+
+        #game-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: none; 
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .bg-animated {
+            background: linear-gradient(-45deg, #FF4500, #FF8C00, #FFD700, #FF69B4);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .character-card {
+            transition: all 0.3s ease;
+        }
+        
+        .character-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            filter: grayscale(100%);
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: none; 
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #mobile-controls {
+            position: absolute;
+            bottom: 30px;
+            left: 0;
+            width: 100%;
+            display: none;
+            justify-content: center;
+            gap: 20px;
+            z-index: 20;
+            padding: 0 20px;
+            pointer-events: auto;
+        }
+
+        .control-btn {
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(5px);
+            border: 2px solid white;
+            color: white;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        
+        .control-btn:active {
+            background: rgba(255,255,255,0.5);
+        }
+
+        .power-badge {
+            font-size: 0.65rem;
+            background: rgba(0,0,0,0.5);
+            padding: 4px 8px;
+            border-radius: 12px;
+            margin-top: 8px;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        
+        #power-ui {
+            position: fixed;
+            top: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none;
+            background: rgba(0,0,0,0.8);
+            padding: 10px 20px;
+            border-radius: 20px;
+            border: 2px solid #FF8C00;
+            color: #FF8C00;
+            z-index: 15;
+            font-weight: bold;
+            text-align: center;
+            box-shadow: 0 0 15px rgba(255,140,0,0.5);
+            pointer-events: auto; 
+        }
+
+        #ulti-btn {
+            display: none; 
+            margin-top: 5px;
+            background: linear-gradient(to right, #FF4500, #FFD700);
+            border: none;
+            padding: 8px 20px;
+            border-radius: 15px;
+            color: black;
+            font-weight: 900;
+            text-transform: uppercase;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: 0 4px 10px rgba(255,69,0,0.4);
+            transition: transform 0.1s;
+        }
+        #ulti-btn:active {
+            transform: scale(0.95);
+        }
+
+        #question-screen {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.95);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 60;
+            padding: 20px;
+        }
+        .question-btn {
+            background: rgba(255,255,255,0.1);
+            border: 2px solid white;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 15px;
+            margin: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.2s;
+            width: 100%;
+            max-width: 300px;
+            text-align: left;
+        }
+        .question-btn:hover {
+            background: rgba(255,255,255,0.3);
+        }
+    </style>
+</head>
+<body class="text-white selection:bg-orange-500">
+
+    <!-- Ses Efektleri (URL'ler desteklenmeyen format hatalarına karşı güncellendi) -->
+    <audio id="bg-music" src="https://upload.wikimedia.org/wikipedia/commons/c/c8/120_bpm_loop_2.ogg" loop preload="none"></audio>
+    <audio id="coin-sound" src="https://upload.wikimedia.org/wikipedia/commons/1/1a/Coin_Drop_1.ogg" preload="none"></audio>
+    <audio id="jump-sound" src="https://upload.wikimedia.org/wikipedia/commons/4/43/Beep_1.ogg" preload="none"></audio>
+    <audio id="gameover-sound" src="https://upload.wikimedia.org/wikipedia/commons/7/74/Game_Over_BGM.ogg" preload="none"></audio>
+    <audio id="question-sound" src="https://upload.wikimedia.org/wikipedia/commons/e/e0/Synth_chime.ogg" preload="none"></audio>
+    <audio id="correct-sound" src="https://upload.wikimedia.org/wikipedia/commons/e/e0/Synth_chime.ogg" preload="none"></audio>
+    <audio id="wrong-sound" src="https://upload.wikimedia.org/wikipedia/commons/4/42/Buzz_1.ogg" preload="none"></audio>
+
+
+    <!-- Ekran 1: Giriş ve Market -->
+    <div id="start-screen" class="fixed inset-0 bg-animated flex flex-col items-center justify-center p-4 z-50 overflow-y-auto">
+        <div class="text-center mb-8 mt-10">
+            <h1 class="text-5xl md:text-7xl font-black mb-2 drop-shadow-lg tracking-widest uppercase text-white">AJDA PEKKAN</h1>
+            <p class="text-xl md:text-2xl font-bold bg-orange-500 px-6 py-2 rounded-full inline-block backdrop-blur-sm text-black">RUNNER</p>
+        </div>
+        
+        <div class="bg-black/50 p-4 rounded-xl backdrop-blur-md max-w-lg text-center mb-6 border border-white/20 flex items-center gap-4">
+            <div class="w-12 h-12 rounded-full bg-[#FFD700] flex items-center justify-center shadow-[0_0_10px_#FFD700]">
+                <i class="fas fa-star text-black text-xl"></i>
+            </div>
+            <div class="text-left">
+                <p class="text-gray-400 uppercase font-bold text-sm leading-none mb-1">Toplam Notaların</p>
+                <p id="total-score-display" class="text-3xl font-black text-[#FFD700]">0</p>
+            </div>
+        </div>
+
+        <div class="flex gap-4">
+            <button onclick="startGame()" class="bg-orange-500 text-black font-black px-8 py-4 rounded-full uppercase tracking-wider hover:bg-orange-400 transition-colors shadow-lg flex items-center justify-center gap-2 text-xl">
+                <i class="fas fa-play"></i> Oyna
+            </button>
+            <button onclick="openMarket()" class="bg-gray-800 text-white font-black px-8 py-4 rounded-full uppercase tracking-wider hover:bg-gray-700 border border-gray-600 transition-colors flex items-center justify-center gap-2">
+                <i class="fas fa-store"></i> Market
+            </button>
+        </div>
+
+        <div class="text-sm bg-black/50 p-4 rounded-xl backdrop-blur-md max-w-lg text-center mt-8 border border-white/20">
+            <p><i class="fas fa-keyboard text-yellow-400 mr-2"></i><strong>PC:</strong> Yön tuşlarını ve Özel Güç için <strong>BOŞLUK</strong> tuşunu kullan.</p>
+            <p class="mt-2 text-green-400 font-bold"><i class="fas fa-trophy mr-2"></i>Hedef: Zamanla hızlanan oyunda puan topla! Soru işaretleri puanını 2'ye katlar!</p>
+        </div>
+    </div>
+
+    <!-- Market Ekranı -->
+    <div id="market-screen" class="fixed inset-0 bg-black/90 flex flex-col items-center justify-center p-4 z-50 hidden overflow-y-auto">
+        <h2 class="text-4xl font-black text-orange-500 mb-6 uppercase tracking-widest drop-shadow-md mt-10">Karakter Marketi</h2>
+        <button onclick="closeMarket()" class="absolute top-4 right-4 bg-gray-800 text-white px-4 py-2 rounded-full"><i class="fas fa-times"></i> Kapat</button>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-w-4xl w-full pb-10">
+            <!-- Ajda Pekkan -->
+            <div class="character-card bg-gray-900 rounded-2xl p-4 border-b-8 border-orange-500 flex flex-col items-center">
+                <div class="w-16 h-16 rounded-full bg-orange-500 mb-3 flex items-center justify-center shadow-[0_0_15px_orange]">
+                    <i class="fas fa-star text-2xl text-gray-900"></i>
+                </div>
+                <h3 class="font-black text-lg">Ajda Pekkan</h3>
+                <p class="text-xs text-gray-400 font-bold">Süperstar (Varsayılan)</p>
+                <div class="power-badge text-orange-500"><i class="fas fa-bolt"></i> Standart Koşu</div>
+                <button class="mt-4 bg-gray-600 text-white px-4 py-2 rounded-full font-bold text-sm cursor-default">Seçili</button>
+            </div>
+             <!-- Lidya -->
+             <div class="character-card bg-gray-900 rounded-2xl p-4 border-b-8 border-[#FF69B4] flex flex-col items-center">
+                <div class="w-16 h-16 rounded-full bg-[#FF69B4] mb-3 flex items-center justify-center shadow-[0_0_15px_#FF69B4]">
+                    <i class="fas fa-heart text-2xl text-gray-900"></i>
+                </div>
+                <h3 class="font-black text-lg">Lidya</h3>
+                <p class="text-xs text-gray-400 font-bold">Fiyat: 2000 Nota</p>
+                <div class="power-badge text-[#FF69B4]"><i class="fas fa-hourglass-half"></i> Ulti: Oyunu Yavaşlat (2 Kez)</div>
+                <button id="buy-lidya" onclick="buyCharacter('lidya', 2000)" class="mt-4 bg-[#FF69B4] text-gray-900 px-4 py-2 rounded-full font-bold text-sm hover:bg-[#ff8ec6] transition-colors">Satın Al</button>
+            </div>
+            <!-- Esin -->
+            <div class="character-card bg-gray-900 rounded-2xl p-4 border-b-8 border-[#FFD700] flex flex-col items-center">
+                <div class="w-16 h-16 rounded-full bg-[#FFD700] mb-3 flex items-center justify-center shadow-[0_0_15px_#FFD700]">
+                    <i class="fas fa-robot text-2xl text-gray-900"></i>
+                </div>
+                <h3 class="font-black text-lg">Esin</h3>
+                <p class="text-xs text-gray-400 font-bold">Fiyat: 3000 Nota</p>
+                <div class="power-badge text-[#FFD700]"><i class="fas fa-brain"></i> Ulti: 15sn Yapay Zeka</div>
+                <button id="buy-esin" onclick="buyCharacter('esin', 3000)" class="mt-4 bg-[#FFD700] text-gray-900 px-4 py-2 rounded-full font-bold text-sm hover:bg-[#ffe44d] transition-colors">Satın Al</button>
+            </div>
+            <!-- Zeynep -->
+            <div class="character-card bg-gray-900 rounded-2xl p-4 border-b-8 border-[#4169E1] flex flex-col items-center">
+                <div class="w-16 h-16 rounded-full bg-[#4169E1] mb-3 flex items-center justify-center shadow-[0_0_15px_#4169E1]">
+                    <i class="fas fa-compress-arrows-alt text-2xl text-gray-900"></i>
+                </div>
+                <h3 class="font-black text-lg">Zeynep</h3>
+                <p class="text-xs text-gray-400 font-bold">Fiyat: 3500 Nota</p>
+                <div class="power-badge text-[#4169E1]"><i class="fas fa-compress"></i> Ulti: Engelleri Küçült (2 Kez)</div>
+                <button id="buy-zeynep" onclick="buyCharacter('zeynep', 3500)" class="mt-4 bg-[#4169E1] text-white px-4 py-2 rounded-full font-bold text-sm hover:bg-[#5a7df7] transition-colors">Satın Al</button>
+            </div>
+            <!-- Sueda -->
+            <div class="character-card bg-gray-900 rounded-2xl p-4 border-b-8 border-[#32CD32] flex flex-col items-center">
+                <div class="w-16 h-16 rounded-full bg-[#32CD32] mb-3 flex items-center justify-center shadow-[0_0_15px_#32CD32]">
+                    <i class="fas fa-tachometer-alt text-2xl text-gray-900"></i>
+                </div>
+                <h3 class="font-black text-lg">Sueda</h3>
+                <p class="text-xs text-gray-400 font-bold">Fiyat: 4000 Nota</p>
+                <div class="power-badge text-[#32CD32]"><i class="fas fa-bolt"></i> Ulti: Ortam Yavaş, Sen Hızlı (2 Kez)</div>
+                <button id="buy-sueda" onclick="buyCharacter('sueda', 4000)" class="mt-4 bg-[#32CD32] text-gray-900 px-4 py-2 rounded-full font-bold text-sm hover:bg-[#4ce64c] transition-colors">Satın Al</button>
+            </div>
+            <!-- Hilal -->
+            <div class="character-card bg-gray-900 rounded-2xl p-4 border-b-8 border-[#9370DB] flex flex-col items-center">
+                <div class="w-16 h-16 rounded-full bg-[#9370DB] mb-3 flex items-center justify-center shadow-[0_0_15px_#9370DB]">
+                    <i class="fas fa-angle-double-up text-2xl text-gray-900"></i>
+                </div>
+                <h3 class="font-black text-lg">Hilal</h3>
+                <p class="text-xs text-gray-400 font-bold">Fiyat: 4500 Nota</p>
+                <div class="power-badge text-[#9370DB]"><i class="fas fa-arrow-up"></i> Ulti: Uzun Atlama (2 Kez)</div>
+                <button id="buy-hilal" onclick="buyCharacter('hilal', 4500)" class="mt-4 bg-[#9370DB] text-white px-4 py-2 rounded-full font-bold text-sm hover:bg-[#a88af5] transition-colors">Satın Al</button>
+            </div>
+             <!-- Mina -->
+             <div class="character-card bg-gray-900 rounded-2xl p-4 border-b-8 border-[#DC143C] flex flex-col items-center">
+                <div class="w-16 h-16 rounded-full bg-[#DC143C] mb-3 flex items-center justify-center shadow-[0_0_15px_#DC143C]">
+                    <i class="fas fa-shield-alt text-2xl text-gray-900"></i>
+                </div>
+                <h3 class="font-black text-lg">Mina</h3>
+                <p class="text-xs text-gray-400 font-bold">Fiyat: 5000 Nota</p>
+                <div class="power-badge text-[#DC143C]"><i class="fas fa-fire"></i> Pasif: 2 Kez Çarpma Hakkı (Yavaşlamaz)</div>
+                <button id="buy-mina" onclick="buyCharacter('mina', 5000)" class="mt-4 bg-[#DC143C] text-white px-4 py-2 rounded-full font-bold text-sm hover:bg-[#f73b5e] transition-colors">Satın Al</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Soru Ekranı -->
+    <div id="question-screen">
+        <div class="bg-gray-900 p-6 rounded-3xl border-4 border-orange-500 text-center max-w-md w-full relative">
+            <div class="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-orange-500 w-16 h-16 rounded-full flex items-center justify-center border-4 border-gray-900 shadow-[0_0_15px_orange]">
+                <i class="fas fa-question text-3xl text-gray-900"></i>
+            </div>
+            <h3 class="text-2xl font-black text-orange-500 mt-8 mb-4 uppercase">Genel Kültür Sorusu</h3>
+            <p id="question-text" class="text-lg font-bold text-white mb-6">Türkiye'nin başkenti neresidir?</p>
+            <div id="answers-container" class="flex flex-col gap-2 w-full"></div>
+        </div>
+    </div>
+
+    <!-- Oyun Alanı -->
+    <div id="game-container"></div>
+    
+    <!-- Aktif Güç UI -->
+    <div id="power-ui">
+        <span id="power-text">Güç Hazır</span>
+        <button id="ulti-btn" onclick="activateUlti()">ÖZEL GÜCÜ KULLAN (BOŞLUK)</button>
+    </div>
+
+    <!-- Oyun İçi Arayüz -->
+    <div id="ui-layer" class="flex justify-between w-full">
+        <div class="flex flex-col gap-2">
+            <div class="bg-black/60 backdrop-blur-md px-4 py-2 rounded-2xl border-2 border-blue-500/50 shadow-lg flex items-center gap-2 pointer-events-auto">
+                <i class="fas fa-tachometer-alt text-blue-400"></i>
+                <span id="time" class="text-xl font-black text-white">Hız: 1x</span>
+            </div>
+        </div>
+        
+        <div class="bg-black/60 backdrop-blur-md px-6 py-3 rounded-2xl border-2 border-[#FFD700]/50 shadow-lg flex items-center gap-3 h-fit pointer-events-auto">
+            <div class="w-8 h-8 rounded-full bg-[#FFD700] flex items-center justify-center shadow-[0_0_10px_#FFD700]">
+                <i class="fas fa-music text-black"></i>
+            </div>
+            <div>
+                <span class="text-sm text-gray-400 uppercase font-bold block leading-none mb-1">Nota</span>
+                <span id="coins" class="text-3xl font-black text-[#FFD700]">0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobil Kontrol Butonları -->
+    <div id="mobile-controls">
+        <button class="control-btn" id="btn-left"><i class="fas fa-arrow-left"></i></button>
+        <button class="control-btn" id="btn-up"><i class="fas fa-arrow-up"></i></button>
+        <button class="control-btn" id="btn-down"><i class="fas fa-arrow-down"></i></button>
+        <button class="control-btn" id="btn-right"><i class="fas fa-arrow-right"></i></button>
+    </div>
+
+    <!-- Bitiş Ekranı (Game Over) -->
+    <div id="game-over-screen" class="fixed inset-0 bg-black/90 flex flex-col items-center justify-center p-4 z-50 hidden">
+        <h2 class="text-6xl font-black text-red-500 mb-2 uppercase tracking-widest drop-shadow-[0_0_15px_rgba(239,68,68,0.8)] text-center">Oyun Bitti</h2>
+        
+        <div class="bg-gray-900 rounded-3xl p-8 border border-white/10 shadow-2xl text-center mb-8 max-w-sm w-full">
+            <p class="text-gray-400 uppercase font-bold text-sm mb-1">Toplanan Notalar</p>
+            <p id="final-coins" class="text-5xl font-black text-[#FFD700] mb-2"><i class="fas fa-music mr-2"></i>0</p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-4">
+            <button onclick="restartGame()" class="bg-orange-500 text-black font-black px-8 py-4 rounded-full uppercase tracking-wider hover:bg-orange-400 transition-colors shadow-lg flex items-center justify-center gap-2">
+                <i class="fas fa-redo"></i> Tekrar Oyna
+            </button>
+            <button onclick="backToMenu()" class="bg-gray-800 text-white font-black px-8 py-4 rounded-full uppercase tracking-wider hover:bg-gray-700 border border-gray-600 transition-colors flex items-center justify-center gap-2">
+                <i class="fas fa-home"></i> Ana Menü
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let scene, camera, renderer;
+        let player, playerBody, leftLeg, rightLeg, leftArm, rightArm;
+        let walkCycle = 0; 
+        
+        const laneWidth = 4;
+        let currentLane = 0; 
+        let targetX = 0;
+        
+        let isJumping = false;
+        let yVelocity = 0;
+        const gravity = -0.018;
+        const jumpStrength = 0.35;
+        const playerHeight = 1.8; 
+        
+        let baseSpeed = 0.3;
+        let gameSpeed = baseSpeed;
+        let maxSpeed = 1.5; 
+        
+        let coinsCollected = 0;
+        let totalCoins = 0; // NOTA ile alışveriş yapılacak
+        let isGameOver = false;
+        let isGameRunning = false;
+        let isPaused = false; 
+        let animationId;
+
+        let startTime;
+        let elapsedTime = 0;
+
+        let purchasedCharacters = ['ajda']; 
+        let selectedCharacter = 'ajda';
+        let powerUses = 0; 
+        let aiControlActive = false;
+        let aiTimer = 0;
+        let shieldHits = 0; 
+        let suedaActive = false;
+        let suedaTimer = 0;
+
+        let obstacles = [];
+        let coins = [];
+        let questionBoxes = [];
+        let ground;
+        let decorations = [];
+
+        const bgMusic = document.getElementById('bg-music');
+        const coinSound = document.getElementById('coin-sound');
+        const jumpSound = document.getElementById('jump-sound');
+        const gameoverSound = document.getElementById('gameover-sound');
+        const questionSound = document.getElementById('question-sound');
+        const correctSound = document.getElementById('correct-sound');
+        const wrongSound = document.getElementById('wrong-sound');
+
+        const timeElement = document.getElementById('time');
+        const coinsElement = document.getElementById('coins');
+        const totalScoreDisplay = document.getElementById('total-score-display');
+        const startScreen = document.getElementById('start-screen');
+        const marketScreen = document.getElementById('market-screen');
+        const gameContainer = document.getElementById('game-container');
+        const uiLayer = document.getElementById('ui-layer');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const questionScreen = document.getElementById('question-screen');
+        const powerUi = document.getElementById('power-ui');
+        const powerText = document.getElementById('power-text');
+        const ultiBtn = document.getElementById('ulti-btn');
+
+        const questions = [
+            { q: "Türkiye'nin başkenti neresidir?", a: ["Ankara", "İstanbul", "İzmir", "Bursa"], c: 0 },
+            { q: "Cumhuriyet kaç yılında ilan edilmiştir?", a: ["1920", "1923", "1881", "1938"], c: 1 },
+            { q: "Dünyanın en yüksek dağı hangisidir?", a: ["K2", "Everest", "Ağrı Dağı", "Alpler"], c: 1 },
+            { q: "Su kaç derecede kaynar (deniz seviyesinde)?", a: ["90°C", "100°C", "110°C", "120°C"], c: 1 },
+            { q: "Hangi gezegen 'Kızıl Gezegen' olarak bilinir?", a: ["Venüs", "Mars", "Jüpiter", "Satürn"], c: 1 },
+            { q: "Fatih Sultan Mehmet İstanbul'u kaç yaşında fethetti?", a: ["19", "21", "25", "30"], c: 1 },
+            { q: "Hangi renk ana renklerden biri değildir?", a: ["Kırmızı", "Sarı", "Mavi", "Yeşil"], c: 3 }
+        ];
+        let currentQuestion = null;
+
+        // Medya oynatma hatalarını önlemek için güvenli oynatma fonksiyonu
+        function playAudioSafe(audioElement) {
+            if (!audioElement) return;
+            const playPromise = audioElement.play();
+            if (playPromise !== undefined) {
+                playPromise.catch(error => {
+                    console.log("Ses oynatılamadı (Tarayıcı politikası veya yükleme hatası):", error);
+                });
+            }
+        }
+
+        window.onload = () => {
+            loadData();
+            updateMarketUI();
+            bgMusic.volume = 0.3; 
+        };
+
+        function loadData() {
+            totalCoins = parseInt(localStorage.getItem('totalCoins')) || 100000;
+            // Test için bakiyeni 10000'e sabitliyoruz
+            if (totalCoins < 100000) totalCoins = 10000;
+            
+            document.getElementById('total-score-display').innerText = totalCoins;
+            let savedChars = localStorage.getItem('purchasedCharacters');
+            if(savedChars) {
+                purchasedCharacters = JSON.parse(savedChars);
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('totalCoins', totalCoins);
+            localStorage.setItem('purchasedCharacters', JSON.stringify(purchasedCharacters));
+        }
+
+        function openMarket() {
+            startScreen.style.display = 'none';
+            marketScreen.style.display = 'flex';
+            updateMarketUI();
+        }
+
+        function closeMarket() {
+            marketScreen.style.display = 'none';
+            startScreen.style.display = 'flex';
+        }
+
+        function updateMarketUI() {
+            document.getElementById('total-score-display').innerText = totalCoins; 
+            const chars = ['lidya', 'esin', 'zeynep', 'sueda', 'hilal', 'mina'];
+            chars.forEach(char => {
+                const btn = document.getElementById('buy-' + char);
+                if(purchasedCharacters.includes(char)) {
+                    btn.innerText = "Seç";
+                    btn.classList.remove('bg-gray-600', 'btn-disabled');
+                    btn.classList.add(selectedCharacter === char ? 'bg-orange-500' : 'bg-green-500');
+                    btn.onclick = () => selectCharacter(char);
+                } else {
+                    const price = parseInt(btn.previousElementSibling.previousElementSibling.innerText.split(' ')[1]);
+                    if(totalCoins < price) {
+                        btn.classList.add('btn-disabled');
+                        btn.onclick = null;
+                    } else {
+                        btn.classList.remove('btn-disabled');
+                        btn.onclick = () => buyCharacter(char, price);
+                    }
+                }
+            });
+        }
+
+        function buyCharacter(char, price) {
+            if(totalCoins >= price && !purchasedCharacters.includes(char)) {
+                totalCoins -= price;
+                purchasedCharacters.push(char);
+                saveData();
+                playAudioSafe(coinSound);
+                updateMarketUI();
+            }
+        }
+
+        function selectCharacter(char) {
+            selectedCharacter = char;
+            updateMarketUI();
+            document.querySelectorAll('.character-card button').forEach(btn => {
+                if(btn.innerText === "Seçili") {
+                    btn.innerText = "Seç";
+                    btn.classList.replace('bg-orange-500', 'bg-green-500');
+                }
+            });
+            const selectedBtn = document.getElementById('buy-' + char);
+            if(selectedBtn) {
+                selectedBtn.innerText = "Seçili";
+                selectedBtn.classList.replace('bg-green-500', 'bg-orange-500');
+            }
+        }
+
+        function startGame() {
+            startScreen.style.display = 'none';
+            marketScreen.style.display = 'none';
+            gameContainer.style.display = 'block';
+            uiLayer.style.display = 'flex';
+            powerUi.style.display = 'block';
+            
+            if (window.innerWidth <= 768 || 'ontouchstart' in window) {
+                document.getElementById('mobile-controls').style.display = 'flex';
+            }
+
+            bgMusic.currentTime = 0;
+            playAudioSafe(bgMusic);
+
+            init3D();
+            resetVariables();
+            applyCharacterPowers();
+            isGameRunning = true;
+            startTime = Date.now();
+            animate();
+        }
+
+        // Eksik olan restartGame ve backToMenu fonksiyonları eklendi
+        function restartGame() {
+            gameOverScreen.style.display = 'none';
+            resetVariables();
+            applyCharacterPowers();
+            isGameRunning = true;
+            startTime = Date.now();
+            
+            bgMusic.currentTime = 0;
+            playAudioSafe(bgMusic);
+            
+            animate();
+        }
+
+        function backToMenu() {
+            gameOverScreen.style.display = 'none';
+            gameContainer.style.display = 'none';
+            uiLayer.style.display = 'none';
+            document.getElementById('mobile-controls').style.display = 'none';
+            powerUi.style.display = 'none';
+            startScreen.style.display = 'flex';
+            
+            isGameRunning = false;
+            cancelAnimationFrame(animationId);
+            bgMusic.pause();
+            
+            updateMarketUI();
+        }
+
+        function resetVariables() {
+            coinsCollected = 0;
+            currentLane = 0;
+            targetX = 0;
+            isJumping = false;
+            yVelocity = 0;
+            isGameOver = false;
+            isPaused = false;
+            walkCycle = 0;
+            suedaActive = false;
+            
+            gameSpeed = 0.3;
+            baseSpeed = 0.3;
+            elapsedTime = 0;
+            
+            timeElement.innerText = "Hız: 1x";
+            if(coinsElement) coinsElement.innerText = "0";
+
+            if(player) {
+                player.position.set(0, playerHeight, 0);
+            }
+
+            obstacles.forEach(obs => scene.remove(obs));
+            coins.forEach(coin => scene.remove(coin));
+            questionBoxes.forEach(box => scene.remove(box));
+            obstacles = [];
+            coins = [];
+            questionBoxes = [];
+            
+            spawnInitialObjects();
+        }
+
+        function applyCharacterPowers() {
+            powerUses = 0;
+            aiControlActive = false;
+            shieldHits = 0;
+            ultiBtn.style.display = 'none'; // Sadece aktif güçleri olanlarda açılacak
+            powerText.innerText = "Özel Güç Yok";
+            powerUi.style.borderColor = '#FF8C00';
+            powerUi.style.color = '#FF8C00';
+
+            switch(selectedCharacter) {
+                case 'ajda':
+                    powerText.innerText = "Süperstar (Standart Koşu)";
+                    break;
+                case 'lidya':
+                    powerUses = 2;
+                    powerText.innerText = `Lidya: Zamanı Yavaşlat (${powerUses} Hak)`;
+                    ultiBtn.style.display = 'inline-block';
+                    powerUi.style.borderColor = '#FF69B4'; powerUi.style.color = '#FF69B4';
+                    break;
+                case 'esin':
+                    powerUses = 1;
+                    powerText.innerText = `Esin: Yapay Zeka Desteği`;
+                    ultiBtn.style.display = 'inline-block';
+                    powerUi.style.borderColor = '#FFD700'; powerUi.style.color = '#FFD700';
+                    break;
+                case 'zeynep':
+                    powerUses = 2;
+                    powerText.innerText = `Zeynep: Engelleri Küçült (${powerUses} Hak)`;
+                    ultiBtn.style.display = 'inline-block';
+                    powerUi.style.borderColor = '#4169E1'; powerUi.style.color = '#4169E1';
+                    break;
+                case 'sueda':
+                    powerUses = 2;
+                    powerText.innerText = `Sueda: Çılgın Hız (${powerUses} Hak)`;
+                    ultiBtn.style.display = 'inline-block';
+                    powerUi.style.borderColor = '#32CD32'; powerUi.style.color = '#32CD32';
+                    break;
+                case 'hilal':
+                    powerUses = 2;
+                    powerText.innerText = `Hilal: Uzun Atlama (${powerUses} Hak)`;
+                    ultiBtn.style.display = 'inline-block';
+                    powerUi.style.borderColor = '#9370DB'; powerUi.style.color = '#9370DB';
+                    break;
+                case 'mina':
+                    shieldHits = 2;
+                    powerText.innerText = `Mina: ${shieldHits} Kez Duvar Yıkma`;
+                    powerUi.style.borderColor = '#DC143C'; powerUi.style.color = '#DC143C';
+                    break;
+            }
+        }
+
+        function init3D() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.Fog(0x1a1a1a, 20, 120);
+            
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 150);
+            camera.position.set(0, 7, 12);
+            camera.lookAt(0, 0, -15);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            
+            gameContainer.innerHTML = '';
+            gameContainer.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(10, 20, 10);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+
+            const spotLight1 = new THREE.SpotLight(0xFFFFFF, 1);
+            spotLight1.position.set(0, 15, 0);
+            spotLight1.target.position.set(0, 0, -20);
+            scene.add(spotLight1); scene.add(spotLight1.target);
+
+            const groundGeometry = new THREE.PlaneGeometry(15, 1000); 
+            const groundMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x222222, roughness: 0.8, metalness: 0.1
+            });
+            ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            ground.position.z = -450; 
+            scene.add(ground);
+
+            createLaneLines();
+            createRealisticPlayer(); 
+        }
+
+        function createRealisticPlayer() {
+            player = new THREE.Group();
+            
+            // Renk paleti karakterlere göre
+            let clothesColor = 0xFF8C00; // Ajda
+            if(selectedCharacter==='lidya') clothesColor = 0xFF69B4;
+            else if(selectedCharacter==='esin') clothesColor = 0xFFD700;
+            else if(selectedCharacter==='zeynep') clothesColor = 0x4169E1;
+            else if(selectedCharacter==='sueda') clothesColor = 0x32CD32;
+            else if(selectedCharacter==='hilal') clothesColor = 0x9370DB;
+            else if(selectedCharacter==='mina') clothesColor = 0xDC143C;
+
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdbac, roughness: 0.4 });
+            const clothesMat = new THREE.MeshStandardMaterial({ color: clothesColor, roughness: 0.6 });
+            const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2818, roughness: 0.9 });
+
+            // Gövde (Silindir)
+            playerBody = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.3, 1.2, 16), clothesMat);
+            playerBody.position.y = 1.3;
+            playerBody.castShadow = true;
+            player.add(playerBody);
+
+            // Kafa ve Boyun
+            const headGroup = new THREE.Group();
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.2, 16), skinMat);
+            neck.position.y = 0.7;
+            headGroup.add(neck);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 16), skinMat);
+            head.position.y = 0.9;
+            headGroup.add(head);
+            const hair = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 16, 0, Math.PI * 2, 0, Math.PI/1.5), hairMat);
+            hair.position.y = 0.95;
+            headGroup.add(hair);
+            headGroup.position.y = 1.3; // Gövdenin üstüne
+            player.add(headGroup);
+
+            // Kollar (Omuzdan aşağıya incelen)
+            const armGeo = new THREE.CylinderGeometry(0.1, 0.06, 0.9, 16);
+            armGeo.translate(0, -0.45, 0); // Pivot noktası omuzda
+            leftArm = new THREE.Mesh(armGeo, skinMat);
+            leftArm.position.set(-0.45, 1.8, 0);
+            player.add(leftArm);
+            
+            rightArm = new THREE.Mesh(armGeo, skinMat);
+            rightArm.position.set(0.45, 1.8, 0);
+            player.add(rightArm);
+
+            // Bacaklar (Kalçadan bileğe incelen)
+            const legGeo = new THREE.CylinderGeometry(0.15, 0.08, 1.1, 16);
+            legGeo.translate(0, -0.55, 0); // Pivot noktası kalçada
+            leftLeg = new THREE.Mesh(legGeo, clothesMat);
+            leftLeg.position.set(-0.18, 0.7, 0);
+            player.add(leftLeg);
+
+            rightLeg = new THREE.Mesh(legGeo, clothesMat);
+            rightLeg.position.set(0.18, 0.7, 0);
+            player.add(rightLeg);
+
+            player.position.set(0, playerHeight, 0);
+            scene.add(player);
+        }
+
+        function animatePlayer() {
+            if (isJumping) {
+                // Havada zıplama pozu
+                leftLeg.rotation.x = -0.3; rightLeg.rotation.x = 0.1;
+                leftArm.rotation.x = -2.5; rightArm.rotation.x = -2.5; // Kollar havada
+            } else {
+                // Daha doğal koşma animasyonu
+                let runSpeed = (suedaActive) ? gameSpeed * 1.5 : gameSpeed;
+                walkCycle += runSpeed * 0.8;
+                const angle = Math.sin(walkCycle);
+                leftLeg.rotation.x = angle * 0.9;
+                rightLeg.rotation.x = -angle * 0.9;
+                leftArm.rotation.x = -angle * 0.9;
+                rightArm.rotation.x = angle * 0.9;
+            }
+        }
+
+        function createLaneLines() {
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 });
+            const lineGeo = new THREE.PlaneGeometry(0.1, 1000);
+            const line1 = new THREE.Mesh(lineGeo, lineMat); line1.rotation.x = -Math.PI / 2; line1.position.set(-laneWidth/2, 0.01, -450); scene.add(line1);
+            const line2 = new THREE.Mesh(lineGeo, lineMat); line2.rotation.x = -Math.PI / 2; line2.position.set(laneWidth/2, 0.01, -450); scene.add(line2);
+        }
+
+        function spawnInitialObjects() {
+            for(let i=0; i<15; i++) { spawnRow(-40 - (i * 30)); }
+        }
+
+        function spawnRow(zPos) {
+            let availableLanes = [-1, 0, 1];
+            
+            // Engel oluşturma
+            let numObstacles = (Math.random() < 0.4) ? 2 : 1;
+            for(let i=0; i<numObstacles; i++) {
+                if(availableLanes.length > 0) {
+                    let laneIndex = Math.floor(Math.random() * availableLanes.length);
+                    let selectedLane = availableLanes.splice(laneIndex, 1)[0];
+                    createObstacle(selectedLane, zPos);
+                }
+            }
+            
+            // Altın veya Soru
+            if(availableLanes.length > 0) {
+                let laneIndex = Math.floor(Math.random() * availableLanes.length);
+                let selectedLane = availableLanes[laneIndex];
+                
+                if(Math.random() < 0.2) { 
+                    createQuestionBox(selectedLane, zPos);
+                } else {
+                    for(let j=0; j<Math.floor(Math.random()*3 + 1); j++) {
+                        createCoin(selectedLane, zPos - (j * 3));
+                    }
+                }
+            }
+            if(Math.random() > 0.5) createDecoration(zPos);
+        }
+
+        function createObstacle(laneIdx, zPos) {
+            let xPos = laneIdx * laneWidth;
+            let width = 2.5; let height = (Math.random() > 0.5) ? 2.5 : 1.5; let depth = 1.2;
+            const obstacle = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9 }));
+            obstacle.position.set(xPos, height/2, zPos);
+            obstacle.castShadow = true;
+            obstacle.userData = { type: 'obstacle', originalScale: obstacle.scale.clone() };
+            scene.add(obstacle);
+            obstacles.push(obstacle);
+            
+            // Neon Şerit
+            const neon = new THREE.Mesh(new THREE.BoxGeometry(width + 0.1, 0.1, depth + 0.1), new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+            neon.position.y = height/2 - 0.1;
+            obstacle.add(neon);
+        }
+
+        function createCoin(laneIdx, zPos) {
+            let xPos = laneIdx * laneWidth;
+            const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.15, 16), new THREE.MeshStandardMaterial({ color: 0xFFD700, metalness: 1 }));
+            coin.position.set(xPos, 1.2, zPos);
+            coin.rotation.x = Math.PI / 2;
+            coin.castShadow = true;
+            coin.userData = { type: 'coin' };
+            scene.add(coin);
+            coins.push(coin);
+        }
+
+        function createQuestionBox(laneIdx, zPos) {
+            let xPos = laneIdx * laneWidth;
+            const qBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshStandardMaterial({ color: 0x00BFFF, emissive: 0x0055AA, metalness: 0.5 }));
+            qBox.position.set(xPos, 1.5, zPos);
+            qBox.castShadow = true;
+            qBox.userData = { type: 'question' };
+            
+            // Soru İşareti Simgesi
+            const torus = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.08, 8, 16, Math.PI*1.5), new THREE.MeshBasicMaterial({color:0xFFFFFF}));
+            torus.position.y = 0.1; torus.rotation.z = Math.PI/4;
+            qBox.add(torus);
+            const dot = new THREE.Mesh(new THREE.SphereGeometry(0.12), new THREE.MeshBasicMaterial({color:0xFFFFFF}));
+            dot.position.y = -0.4;
+            qBox.add(dot);
+
+            scene.add(qBox);
+            questionBoxes.push(qBox);
+        }
+
+        function createDecoration(zPos) {
+            let side = Math.random() > 0.5 ? 1 : -1;
+            let xPos = side * (laneWidth * 2.2);
+            const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 15), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+            pillar.position.set(xPos, 7.5, zPos);
+            scene.add(pillar);
+            decorations.push(pillar);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if(!isGameRunning || isGameOver || isPaused) return;
+            if(e.key === 'ArrowLeft' || e.key === 'a') moveLeft();
+            if(e.key === 'ArrowRight' || e.key === 'd') moveRight();
+            if(e.key === 'ArrowUp' || e.key === 'w') jump();
+            if(e.key === ' ') { e.preventDefault(); activateUlti(); } // Boşluk tuşu Ulti için
+        });
+
+        document.getElementById('btn-left').addEventListener('click', moveLeft);
+        document.getElementById('btn-right').addEventListener('click', moveRight);
+        document.getElementById('btn-up').addEventListener('click', jump);
+        document.getElementById('btn-down').addEventListener('click', activateUlti); // Mobilde aşağı butonu Ulti yapar
+
+        let touchStartX = 0; let touchStartY = 0;
+        gameContainer.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; touchStartY = e.changedTouches[0].screenY; }, {passive: false});
+        gameContainer.addEventListener('touchend', (e) => {
+            if(!isGameRunning || isGameOver || isPaused) return;
+            let deltaX = e.changedTouches[0].screenX - touchStartX;
+            let deltaY = e.changedTouches[0].screenY - touchStartY;
+            if(Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 40) { deltaX > 0 ? moveRight() : moveLeft(); }
+            else if (Math.abs(deltaY) > 40) { deltaY < 0 ? jump() : activateUlti(); } // Aşağı kaydırma Ulti
+        }, {passive: false});
+
+        function moveLeft() { if(currentLane > -1 && !aiControlActive) { currentLane--; targetX = currentLane * laneWidth; } }
+        function moveRight() { if(currentLane < 1 && !aiControlActive) { currentLane++; targetX = currentLane * laneWidth; } }
+
+        function jump(isLongJump = false) {
+            if(!isJumping) {
+                isJumping = true;
+                yVelocity = isLongJump ? (jumpStrength * 1.5) : jumpStrength; // Hilal'in uzun atlaması
+                playAudioSafe(jumpSound);
+            }
+        }
+
+        // TÜM AKTİF GÜÇLER BURADAN TETİKLENİR
+        function activateUlti() {
+            if(powerUses <= 0) return;
+
+            if(selectedCharacter === 'lidya') {
+                gameSpeed = baseSpeed * 0.4; // Etrafı %60 yavaşlat
+                setTimeout(() => { gameSpeed = baseSpeed; }, 5000); // 5sn sürer
+                powerUses--;
+                updatePowerText(`Lidya: Oyun Yavaşladı (${powerUses} Hak)`);
+            }
+            else if(selectedCharacter === 'esin') {
+                aiControlActive = true;
+                aiTimer = 15 * 60; // 15s (60fps)
+                powerUses--;
+                updatePowerText(`Esin: AI Kontrolü Aktif`);
+            }
+            else if(selectedCharacter === 'zeynep') {
+                obstacles.forEach(obs => {
+                    obs.scale.set(0.5, 0.5, 0.5); // Engelleri yarıya indir
+                    setTimeout(() => { if(obs) obs.scale.copy(obs.userData.originalScale); }, 6000);
+                });
+                powerUses--;
+                updatePowerText(`Zeynep: Engeller Küçüldü (${powerUses} Hak)`);
+            }
+            else if(selectedCharacter === 'sueda') {
+                suedaActive = true;
+                suedaTimer = 8 * 60; // 8 Saniye sürer
+                powerUses--;
+                updatePowerText(`Sueda: Zaman Yavaşladı, Sen Hızlandın! (${powerUses} Hak)`);
+            }
+            else if(selectedCharacter === 'hilal') {
+                if(!isJumping) {
+                    jump(true); // Uzun atlama
+                    powerUses--;
+                    updatePowerText(`Hilal: Uzun Atlama Kullanıldı (${powerUses} Hak)`);
+                }
+            }
+        }
+
+        function updatePowerText(text) {
+            powerText.innerText = text;
+            if(powerUses === 0) ultiBtn.style.display = 'none';
+        }
+
+        function animate() {
+            if(!isGameRunning || isPaused) return;
+            animationId = requestAnimationFrame(animate);
+
+            let now = Date.now();
+            elapsedTime = (now - startTime) / 1000;
+            
+            baseSpeed = Math.min(0.3 + (elapsedTime * 0.005), maxSpeed);
+            
+            if(suedaActive) {
+                suedaTimer--;
+                gameSpeed = baseSpeed * 0.3; 
+                if(suedaTimer <= 0) { 
+                    suedaActive = false; 
+                    gameSpeed = baseSpeed; 
+                    updatePowerText(`Sueda: Normal Hız`);
+                }
+            } else if (!aiControlActive && selectedCharacter !== 'lidya') {
+                gameSpeed = baseSpeed;
+            }
+
+            timeElement.innerText = "Hız: " + (gameSpeed / 0.3).toFixed(1) + "x";
+
+            if(aiControlActive) {
+                aiTimer--;
+                if(aiTimer <= 0) { aiControlActive = false; updatePowerText("Esin: AI Süresi Bitti"); }
+                else {
+                    updatePowerText(`Esin: AI Aktif (${Math.ceil(aiTimer/60)}sn)`);
+                    let nearestObs = obstacles.find(o => o.position.z > player.position.z - 40 && o.position.z < player.position.z);
+                    if(nearestObs) {
+                        let obsLane = Math.round(nearestObs.position.x / laneWidth);
+                        if(obsLane === currentLane) {
+                            if(currentLane === 0) targetX = (Math.random()>0.5 ? 1 : -1) * laneWidth;
+                            else targetX = 0;
+                            currentLane = Math.round(targetX / laneWidth);
+                        }
+                    }
+                }
+            }
+
+            player.position.x += (targetX - player.position.x) * 0.15;
+            
+            if(isJumping) {
+                player.position.y += yVelocity;
+                yVelocity += gravity;
+                if(player.position.y <= playerHeight) {
+                    player.position.y = playerHeight;
+                    isJumping = false;
+                    yVelocity = 0;
+                }
+            }
+            animatePlayer();
+            camera.position.x += ((player.position.x * 0.5) - camera.position.x) * 0.1;
+
+            moveAndCheckCollision(obstacles, 'obstacle');
+            moveAndCheckCollision(coins, 'coin');
+            moveAndCheckCollision(questionBoxes, 'question');
+            
+            decorations.forEach(dec => { dec.position.z += gameSpeed; if(dec.position.z > 20) scene.remove(dec); });
+            ground.position.z += gameSpeed;
+            if(ground.position.z > 0) ground.position.z = -450; 
+
+            let lastObj = obstacles[obstacles.length-1] || coins[coins.length-1];
+            if(!lastObj || lastObj.position.z > -150 + (gameSpeed*100)) {
+                spawnRow(-250);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function checkCollision(playerGroup, objMesh, type) {
+            let dx = Math.abs(playerGroup.position.x - objMesh.position.x);
+            let zDistance = objMesh.position.z - playerGroup.position.z;
+            
+            let zHit = zDistance > -2.0 && zDistance < (1.5 + gameSpeed * 2);
+
+            if (!zHit) return false;
+
+            if (type === 'coin' || type === 'question') {
+                return dx < 2.5 && playerGroup.position.y < 5.0; 
+            } else if (type === 'obstacle') {
+                let obsHeight = objMesh.geometry.parameters.height || 2;
+                let obsTop = objMesh.position.y + (obsHeight / 2);
+                let playerBottom = playerGroup.position.y - 0.9; 
+
+                return dx < 1.5 && playerBottom < obsTop;
+            }
+            return false;
+        }
+
+        function moveAndCheckCollision(objects, type) {
+            for(let i = objects.length - 1; i >= 0; i--) {
+                let obj = objects[i];
+                obj.position.z += gameSpeed;
+                if(type === 'coin') obj.rotation.z += 0.05;
+                if(type === 'question') obj.rotation.y += 0.02;
+
+                if(checkCollision(player, obj, type)) { 
+                    if(type === 'obstacle') {
+                        if(selectedCharacter === 'mina' && shieldHits > 0) {
+                            shieldHits--;
+                            updatePowerText(`Mina: Duvar Yıkıldı! (${shieldHits} Hak Kaldı)`);
+                            scene.remove(obj); objects.splice(i, 1);
+                            camera.position.y += 0.5; setTimeout(()=>camera.position.y-=0.5, 50); 
+                            continue;
+                        } else if (!aiControlActive) { 
+                            gameOver(); return;
+                        }
+                    } else if (type === 'coin') {
+                        coinsCollected += 10; // Her altın 10 nota değerinde
+                        
+                        coinSound.currentTime = 0; 
+                        playAudioSafe(coinSound);
+                        
+                        scene.remove(obj); objects.splice(i, 1);
+                        
+                        if(coinsElement) coinsElement.innerText = coinsCollected;
+                        continue;
+                    } else if (type === 'question') {
+                        questionSound.currentTime = 0;
+                        playAudioSafe(questionSound);
+                        
+                        scene.remove(obj); objects.splice(i, 1);
+                        showQuestion();
+                        continue;
+                    }
+                }
+                if(obj.position.z > 10) { scene.remove(obj); objects.splice(i, 1); }
+            }
+        }
+
+        function showQuestion() {
+            isPaused = true;
+            questionScreen.style.display = 'flex';
+            currentQuestion = questions[Math.floor(Math.random() * questions.length)];
+            document.getElementById('question-text').innerText = currentQuestion.q;
+            const answersContainer = document.getElementById('answers-container');
+            answersContainer.innerHTML = '';
+            currentQuestion.a.forEach((answer, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'question-btn';
+                btn.innerText = answer;
+                btn.onclick = () => answerQuestion(index);
+                answersContainer.appendChild(btn);
+            });
+        }
+
+        function answerQuestion(index) {
+            questionScreen.style.display = 'none';
+            if(index === currentQuestion.c) {
+                playAudioSafe(correctSound);
+                coinsCollected *= 2; // Soruyu bilince o turdaki notalar 2'ye katlanır
+                if(coinsElement) coinsElement.innerText = coinsCollected;
+                
+                const bonusText = document.createElement('div');
+                bonusText.innerText = "NOTALAR X2!";
+                bonusText.className = "fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-6xl font-black text-[#FFD700] drop-shadow-lg animate-bounce z-50";
+                document.body.appendChild(bonusText);
+                setTimeout(() => bonusText.remove(), 1500);
+            } else {
+                playAudioSafe(wrongSound);
+            }
+            isPaused = false;
+            let currentSpeed = gameSpeed;
+            gameSpeed = baseSpeed * 0.3; 
+            setTimeout(() => { gameSpeed = currentSpeed; }, 1000);
+            startTime = Date.now() - (elapsedTime * 1000); 
+            animate();
+        }
+
+        function gameOver() {
+            isGameOver = true;
+            isGameRunning = false;
+            cancelAnimationFrame(animationId);
+            bgMusic.pause();
+            playAudioSafe(gameoverSound);
+            
+            totalCoins += coinsCollected; 
+            saveData();
+
+            document.getElementById('final-coins').innerText = coinsCollected;
+            
+            let shake = 0;
+            const shakeInterval = setInterval(() => {
+                camera.position.x += (Math.random() - 0.5) * 0.5;
+                camera.position.y += (Math.random() - 0.5) * 0.5;
+                shake++;
+                if(shake > 10) {
+                    clearInterval(shakeInterval);
+                    camera.position.x = 0;
+                    camera.position.y = 7;
+                    gameOverScreen.style.display = 'flex';
+                }
+                renderer.render(scene, camera);
+            }, 30);
+        }
+
+        window.addEventListener('resize', () => {
+            if(camera && renderer) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        });
+
+    </script>
+</body>
+</html>
